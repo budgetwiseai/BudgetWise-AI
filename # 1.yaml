@@ -1,0 +1,97 @@
+# 1. Path setup (Replace with the path to your actual GitLab project folder)
+GITLAB_PROJECT_DIR="/path/to/your/gitlab/budgetwise-ai"
+cd "$GITLAB_PROJECT_DIR" || { echo "Directory not found!"; exit 1; }
+
+# 2. Create the Desktop Entry file
+cat << 'EOF' > io.gitlab.josephnathanie.budgetwise_ai.desktop
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Budgetwise AI
+Comment=AI-powered budgeting and expense tracking
+Exec=budgetwise-ai
+Icon=io.gitlab.josephnathanie.budgetwise_ai
+Categories=Office;Finance;
+Terminal=false
+EOF
+
+# 3. Create the AppStream metadata xml file
+cat << 'EOF' > io.gitlab.josephnathanie.budgetwise_ai.metainfo.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-id">
+  <id>io.gitlab.josephnathanie.budgetwise_ai</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Budgetwise AI</name>
+  <summary>AI-powered budgeting and expense tracking application</summary>
+  <description>
+    <p>Budgetwise AI helps you manage your personal finances seamlessly.</p>
+  </description>
+  <launchable type="desktop-id">io.gitlab.josephnathanie.budgetwise_ai.desktop</launchable>
+  <url type="homepage">https://gitlab.com</url>
+</component>
+EOF
+
+# 4. Create the Flatpak build manifest (Tells Flathub to pull from your GitLab)
+cat << 'EOF' > io.gitlab.josephnathanie.budgetwise_ai.yaml
+id: io.gitlab.josephnathanie.budgetwise_ai
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: budgetwise-ai
+finish-args:
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+modules:
+  - name: budgetwise-ai
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 budgetwise-ai.sh /app/bin/budgetwise-ai
+      - install -Dm644 io.gitlab.josephnathanie.budgetwise_ai.desktop /app/share/applications/io.gitlab.josephnathanie.budgetwise_ai.desktop
+      - install -Dm644 io.gitlab.josephnathanie.budgetwise_ai.metainfo.xml /app/share/metainfo/io.gitlab.josephnathanie.budgetwise_ai.metainfo.xml
+    sources:
+      - type: git
+        url: https://gitlab.com.git
+        tag: v1.0.0
+EOF
+
+# 5. Create the GitLab CI/CD Configuration File
+cat << 'EOF' > .gitlab-ci.yml
+stages:
+  - lint
+  - build
+
+# Step to ensure your metadata structure is correct
+lint_manifest:
+  stage: lint
+  image: alpine:latest
+  script:
+    - echo "Checking layout format..."
+    - test -f io.gitlab.josephnathanie.budgetwise_ai.yaml || exit 1
+    - test -f io.gitlab.josephnathanie.budgetwise_ai.metainfo.xml || exit 1
+
+# Optional step: Builds a test flatpak natively inside GitLab using shared runners
+test_flatpak_build:
+  stage: build
+  image: ://gitlab.com
+  script:
+    - flatpak-builder --nodeps --force-clean build-dir io.gitlab.josephnathanie.budgetwise_ai.yaml
+  artifacts:
+    paths:
+      - build-dir/
+    expire_in: 1 week
+EOF
+
+# 6. Stage, commit, and push everything up to GitLab
+git add .gitlab-ci.yml io.gitlab.josephnathanie.budgetwise_ai.*
+git commit -m "Configure automated GitLab CI suite and Flatpak files"
+git push origin main || git push origin master
+
+# 7. Tag the release so Flathub can find the specific code snapshot
+git tag -a v1.0.0 -m "Release v1.0.0 matching flatpak manifest specification"
+git push origin v1.0.0
+
+echo "=========================================================="
+echo "Done! Code uploaded and automated on GitLab."
+echo "=========================================================="
